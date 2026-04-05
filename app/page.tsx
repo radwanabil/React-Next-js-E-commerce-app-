@@ -1,65 +1,155 @@
-import Image from "next/image";
+import { Metadata } from 'next';
+import ProductCard, { Product } from '@/components/ProductCard';
+import FilterBar from '@/components/FilterBar';
+import Pagination from '@/components/Pagination';
 
-export default function Home() {
+const LIMIT = 12;
+const API_BASE = 'https://api.escuelajs.co/api/v1';
+
+async function getProducts(
+  offset = 0,
+  limit = LIMIT,
+  title?: string,
+  category?: string,
+  priceMin?: number,
+  priceMax?: number
+): Promise<Product[]> {
+  let url = `${API_BASE}/products?offset=${offset}&limit=${limit}`;
+
+  // Add filters to URL
+  if (title) {
+    url += `&title=${encodeURIComponent(title)}`;
+  }
+  if (category) {
+    url += `&categoryId=${category}`;
+  }
+  // Price range filtering is done client-side as API doesn't support it directly
+  if (priceMin || priceMax) {
+    // Fetch all products and filter locally
+    const baseUrl = `${API_BASE}/products?offset=0&limit=200`;
+    const res = await fetch(baseUrl);
+    let allProducts = await res.json();
+
+    if (priceMin) allProducts = allProducts.filter((p: Product) => p.price >= priceMin);
+    if (priceMax) allProducts = allProducts.filter((p: Product) => p.price <= priceMax);
+
+    return allProducts.slice(offset, offset + limit);
+  }
+
+  const res = await fetch(url, { next: { revalidate: 60 } });
+  return res.json();
+}
+
+async function getCategories() {
+  const res = await fetch(`${API_BASE}/categories`, { next: { revalidate: 3600 } });
+  return res.json();
+}
+
+export const metadata: Metadata = {
+  title: 'Shop Quality Products Online | E-commerce Store',
+  description: 'Browse our curated collection of quality products with advanced filtering by title, category, and price. Fast shipping, secure checkout, and 24/7 customer support.',
+  keywords: 'online shopping, buy products, ecommerce store, quality items, affordable prices, shopping online',
+  robots: 'index, follow',
+  authors: [{ name: 'E-commerce Store' }],
+  creator: 'E-commerce Store',
+  openGraph: {
+    title: 'Shop Quality Products Online | E-commerce Store',
+    description: 'Browse our curated collection of quality products with advanced filtering by title, category, and price.',
+    type: 'website',
+    url: 'https://ecommerce-store.com',
+    siteName: 'E-commerce Store',
+    locale: 'en_US',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Shop Quality Products Online | E-commerce Store',
+    description: 'Browse our curated collection of quality products',
+    creator: '@ecommercestore',
+  },
+  alternates: {
+    canonical: 'https://ecommerce-store.com',
+  },
+};
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    offset?: string;
+    title?: string;
+    category?: string;
+    priceMin?: string;
+    priceMax?: string;
+  }>;
+}) {
+  // Await searchParams as it's a Promise in Next.js 15+
+  const params = await searchParams;
+  
+  const offset = Math.max(0, Number(params.offset) || 0);
+  const title = params.title || '';
+  const category = params.category || '';
+  const priceMin = params.priceMin ? Number(params.priceMin) : undefined;
+  const priceMax = params.priceMax ? Number(params.priceMax) : undefined;
+
+  // Fetch data
+  const [products, categories] = await Promise.all([
+    getProducts(offset, LIMIT, title, category, priceMin, priceMax),
+    getCategories(),
+  ]);
+
+  // Build query string for navigation
+  const queryParams = new URLSearchParams();
+  if (title) queryParams.set('title', title);
+  if (category) queryParams.set('category', category);
+  if (priceMin !== undefined) queryParams.set('priceMin', String(priceMin));
+  if (priceMax !== undefined) queryParams.set('priceMax', String(priceMax));
+
+  const queryString = queryParams.toString();
+  const prevUrl = offset > 0 ? `/?offset=${offset - LIMIT}${queryString ? '&' + queryString : ''}` : null;
+  const nextUrl = products.length === LIMIT ? `/?offset=${offset + LIMIT}${queryString ? '&' + queryString : ''}` : null;
+  const currentPage = Math.floor(offset / LIMIT) + 1;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
+    <main className="p-6 max-w-7xl mx-auto">
+      {/* Header */}
+      <div className="mb-8">
+        <h1 className="text-4xl font-bold mb-2">Products</h1>
+        <p className="text-gray-600">Discover our collection of quality items</p>
+      </div>
+
+      {/* Filter Bar */}
+      <FilterBar categories={categories} currentFilters={{ title, category, priceMin, priceMax }} />
+
+      {/* Results Summary */}
+      <div className="mb-6 text-sm text-gray-600">
+        <p>
+          Page <span className="font-semibold">{currentPage}</span>
+          {title && ` • Searching for "${title}"`}
+          {category && ` • Category: ${categories.find((c: any) => c.id === parseInt(category))?.name || category}`}
+          {(priceMin !== undefined || priceMax !== undefined) && ` • Price: $${priceMin ?? 0} - $${priceMax ?? '∞'}`}
+        </p>
+      </div>
+
+      {/* Product Grid */}
+      {products.length > 0 ? (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 mb-8">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+
+          {/* Pagination Component */}
+          <Pagination prevUrl={prevUrl} nextUrl={nextUrl} currentPage={currentPage} />
+        </>
+      ) : (
+        <div className="text-center py-12">
+          <p className="text-gray-500 text-lg">No products found matching your filters.</p>
+          <a href="/" className="text-blue-600 hover:underline mt-4 inline-block">
+            Clear filters
           </a>
         </div>
-      </main>
-    </div>
+      )}
+    </main>
   );
 }
